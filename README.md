@@ -1,3 +1,11 @@
+<p align="center">
+  <a href="https://ggscore.net"><img src="docs/banner.jpg" alt="GGScore CS2 Telegram Bot — results and schedule via REST API" width="800" /></a>
+</p>
+
+<p align="center">
+  <a href="https://ggscore.net"><img src="docs/icon.png" alt="GGScore" width="64" height="64" /></a>
+</p>
+
 # CS2 Telegram Bot — Results & Schedule via REST API (no scraping)
 
 Minimal **Python** Telegram bot for **Counter-Strike 2** match data via the **[GGScore CS2 Match Data API](https://ggscore.net)**:
