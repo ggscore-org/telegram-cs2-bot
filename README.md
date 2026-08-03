@@ -26,6 +26,7 @@ No HTML scraping. Built with [python-telegram-bot](https://github.com/python-tel
 | API docs | https://ggscore.net/docs |
 | CS2 API overview | https://ggscore.net/guides/cs2-match-data-api |
 | Discord twin | [discord-cs2-bot](https://github.com/ggscore-org/discord-cs2-bot) |
+| Python SDK | [python-client](https://github.com/ggscore-org/python-client) |
 | Org | [ggscore-org](https://github.com/ggscore-org) |
 
 ## Setup
