@@ -6,11 +6,11 @@
 
 Runnable **Python** starter for Counter-Strike 2 match data using [python-telegram-bot](https://github.com/python-telegram-bot/python-telegram-bot) and the [GGScore CS2 Match Data API](https://ggscore.net). No HTML scraping or browser automation.
 
-- Website and free key: https://ggscore.net
-- API documentation: https://ggscore.net/docs
+- Website and free key: [ggscore.net](https://ggscore.net/developers?utm_source=github&utm_medium=referral&utm_campaign=telegram_bot&utm_content=readme)
+- API documentation: [ggscore.net/docs](https://ggscore.net/docs?utm_source=github&utm_medium=referral&utm_campaign=telegram_bot&utm_content=readme)
 - Match-data guide: https://ggscore.net/guides/cs2-match-data-api
 - Discord starter: https://github.com/ggscore-org/discord-cs2-bot
-- JavaScript and Python SDKs: https://ggscore.net/developers
+- JavaScript and Python SDKs: [Developers hub](https://ggscore.net/developers?utm_source=github&utm_medium=referral&utm_campaign=telegram_bot&utm_content=readme)
 
 ## Commands and features
 
