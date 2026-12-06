@@ -2,75 +2,93 @@
   <a href="https://ggscore.net"><img src="docs/banner.jpg" alt="GGScore CS2 Telegram Bot — results and schedule via REST API" width="800" /></a>
 </p>
 
-<p align="center">
-  <a href="https://ggscore.net"><img src="docs/icon.png" alt="GGScore" width="64" height="64" /></a>
-</p>
+# CS2 Telegram Bot — Results and Schedule via REST API
 
-# CS2 Telegram Bot — Results & Schedule via REST API (no scraping)
+Runnable **Python** starter for Counter-Strike 2 match data using [python-telegram-bot](https://github.com/python-telegram-bot/python-telegram-bot) and the [GGScore CS2 Match Data API](https://ggscore.net). No HTML scraping or browser automation.
 
-Minimal **Python** Telegram bot for **Counter-Strike 2** match data via the **[GGScore CS2 Match Data API](https://ggscore.net)**:
+- Website and free key: https://ggscore.net
+- API documentation: https://ggscore.net/docs
+- Match-data guide: https://ggscore.net/guides/cs2-match-data-api
+- Discord starter: https://github.com/ggscore-org/discord-cs2-bot
+- JavaScript and Python SDKs: https://ggscore.net/developers
 
-- **`/results`** — recent **played** matches (`GET /api/v2/matches`)
-- **`/schedule`** — **upcoming** fixtures (`GET /api/v2/upcoming_matches`)
+## Commands and features
 
-No HTML scraping. Built with [python-telegram-bot](https://github.com/python-telegram-bot/python-telegram-bot) + `httpx`.
+- **`/results`** — recent played matches from `GET /api/v2/matches`.
+- **`/schedule`** — upcoming fixtures from `GET /api/v2/upcoming_matches`.
+- Environment-based Telegram token and `X-API-Key` authentication.
+- Per-URL memory cache with configurable TTL (default **120 seconds**).
+- Bounded retries for network errors and HTTP `408`, `500`, `502`, `503`, and `504`.
+- Last-known-good cached response during temporary API outages, with an explicit chat notice.
+- No automatic retry for `401` or daily `429`; quota errors include parsed `Retry-After` guidance.
+- Python 3.10/3.12 CI, realistic fixture tests, Ruff checks, and a production Dockerfile.
 
-[![GGScore](https://img.shields.io/badge/API-ggscore.net-orange)](https://ggscore.net)
-[![Docs](https://img.shields.io/badge/docs-quickstart-blue)](https://ggscore.net/docs)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+## Example output
 
-## Features
+```text
+Recent CS2 results:
+• Natus Vincere 2:1 FaZe Clan — IEM Cologne · 2026-12-05
+• G2 Esports 2:0 Team Spirit — BLAST Premier · 2026-12-04
+```
 
-- Commands for **scores** and **upcoming CS2 schedule**
-- Auth via **`CS2_MATCH_API_KEY`**
-- Configurable cache TTL (default **120s**) for Free-tier quotas
-- Override host with **`CS2_MATCH_API_BASE`**
+```text
+Upcoming CS2 fixtures:
+• 2026-12-07 18:30 — Natus Vincere vs FaZe Clan — IEM Cologne
+```
 
-## Related
+These are illustrative fixture messages; the bot renders live data returned by your API key. A temporary outage adds **Showing cached data while GGScore recovers from a temporary API failure.** when stale-cache fallback is used.
 
-| Resource | Link |
-|----------|------|
-| Get Free API key | https://ggscore.net |
-| API docs | https://ggscore.net/docs |
-| CS2 API overview | https://ggscore.net/guides/cs2-match-data-api |
-| Discord twin | [discord-cs2-bot](https://github.com/ggscore-org/discord-cs2-bot) |
-| Python SDK | [python-client](https://github.com/ggscore-org/python-client) |
-| Org | [ggscore-org](https://github.com/ggscore-org) |
+## Clean-clone setup
 
-## Setup
+Requirements: Python 3.10+, a Telegram bot created through BotFather, and a GGScore key.
 
 ```bash
 git clone https://github.com/ggscore-org/telegram-cs2-bot.git
 cd telegram-cs2-bot
 python -m venv .venv
-source .venv/bin/activate   # Windows: .venv\Scripts\activate
+source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-# TELEGRAM_BOT_TOKEN (BotFather) + CS2_MATCH_API_KEY
+```
+
+On Windows, activate with `.venv\Scripts\activate`. Fill `.env` with `TELEGRAM_BOT_TOKEN` and `CS2_MATCH_API_KEY`; never commit this file or print its values. Start polling:
+
+```bash
 python bot.py
 ```
+
+Open the bot in Telegram and send `/results` or `/schedule`. Optionally configure BotFather's `/setcommands` menu with `results - Recent CS2 results` and `schedule - Upcoming CS2 fixtures`.
 
 ## Environment
 
 | Variable | Required | Default |
 |----------|----------|---------|
 | `TELEGRAM_BOT_TOKEN` | yes | — |
-| `CS2_MATCH_API_KEY` | yes | cabinet `X-API-Key` |
+| `CS2_MATCH_API_KEY` | yes | — |
 | `CS2_MATCH_API_BASE` | no | `https://api.ggscore.net` |
 | `CACHE_TTL_SECONDS` | no | `120` |
 
-## API used
+Successful API requests consume account quota; fresh cache hits do not. Cache entries are per complete URL, held in memory, and reset when the process restarts. Increase the TTL for production and do not run polling loops against the Free tier. Telegram polling fetches bot updates; it does not poll GGScore until a user invokes a command.
 
-```http
-GET /api/v2/matches?page=1&limit=5
-GET /api/v2/upcoming_matches?page=1&limit=5
-X-API-Key: <your key>
-Host: api.ggscore.net
+## Docker deployment
+
+```bash
+docker build -t ggscore-telegram-bot .
+docker run -d --name ggscore-telegram --restart unless-stopped --env-file .env ggscore-telegram-bot
 ```
 
-## Rate limits
+Run the container on any always-on Docker host. Use one polling replica per Telegram token; multiple replicas compete for the same updates. Logs never need to contain the API key or Telegram token.
 
-Free tiers are for prototyping. Default cache is **120s**. Increase `CACHE_TTL_SECONDS` or upgrade before production traffic.
+## Verification
+
+```bash
+pip install -r requirements-dev.txt
+ruff check .
+python -m compileall -q bot.py ggscore_client.py
+python -m unittest discover -s tests -v
+```
+
+Tests use realistic local fixtures and mocked HTTP responses, so they consume no API quota and require no credentials.
 
 ## License
 

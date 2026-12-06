@@ -1,24 +1,23 @@
-#!/usr/bin/env python3
-"""Minimal Telegram bot for CS2 matches via GGScore REST API."""
+"""Telegram bot for CS2 matches via the GGScore REST API."""
 
 from __future__ import annotations
 
 import os
-import time
 from typing import Any
 
-import httpx
 from dotenv import load_dotenv
 from telegram import Update
 from telegram.ext import Application, CommandHandler, ContextTypes
 
+from ggscore_client import APIResponse, GGScoreClient
+
 load_dotenv()
 
-API_BASE = os.environ.get("CS2_MATCH_API_BASE", "https://api.ggscore.net").rstrip("/")
-API_KEY = os.environ.get("CS2_MATCH_API_KEY", "")
-CACHE_TTL = int(os.environ.get("CACHE_TTL_SECONDS", "120"))
-
-_cache: dict[str, tuple[float, Any]] = {}
+_client = GGScoreClient(
+    api_key=os.environ.get("CS2_MATCH_API_KEY", ""),
+    base_url=os.environ.get("CS2_MATCH_API_BASE", "https://api.ggscore.net"),
+    cache_ttl=float(os.environ.get("CACHE_TTL_SECONDS", "120")),
+)
 
 
 def _team_title(team: Any) -> str:
@@ -31,26 +30,8 @@ def _team_title(team: Any) -> str:
     return str(team)
 
 
-async def _get_json(path: str, params: dict[str, Any]) -> Any:
-    if not API_KEY:
-        raise RuntimeError("CS2_MATCH_API_KEY is not set")
-    key = f"{path}:{sorted(params.items())}"
-    now = time.time()
-    hit = _cache.get(key)
-    if hit and now - hit[0] < CACHE_TTL:
-        return hit[1]
-
-    url = f"{API_BASE}{path}"
-    async with httpx.AsyncClient(timeout=20.0) as client:
-        r = await client.get(url, params=params, headers={"X-API-Key": API_KEY})
-    if r.status_code == 401:
-        raise RuntimeError("API 401 — check CS2_MATCH_API_KEY")
-    if r.status_code == 429:
-        raise RuntimeError("API 429 — rate limited; wait or lengthen CACHE_TTL_SECONDS")
-    r.raise_for_status()
-    body = r.json()
-    _cache[key] = (now, body)
-    return body
+async def _get_json(path: str, params: dict[str, Any]) -> APIResponse:
+    return await _client.get(path, params)
 
 
 def format_played(body: Any) -> str:
@@ -58,15 +39,15 @@ def format_played(body: Any) -> str:
     if not rows:
         return "No matches returned."
     lines = ["Recent CS2 results:"]
-    for m in rows[:5]:
-        won = _team_title(m.get("team_won"))
-        lose = _team_title(m.get("team_lose"))
-        sw = m.get("score_won", "?")
-        sl = m.get("score_lose", "?")
-        event = (m.get("event") or {}).get("title") or ""
-        when = (m.get("played_at") or "")[:10]
-        extra = " · ".join(x for x in (event, when) if x)
-        lines.append(f"• {won} {sw}:{sl} {lose}" + (f" — {extra}" if extra else ""))
+    for match in rows[:5]:
+        won = _team_title(match.get("team_won"))
+        lose = _team_title(match.get("team_lose"))
+        score_won = match.get("score_won", "?")
+        score_lose = match.get("score_lose", "?")
+        event = (match.get("event") or {}).get("title") or ""
+        when = (match.get("played_at") or "")[:10]
+        extra = " · ".join(value for value in (event, when) if value)
+        lines.append(f"• {won} {score_won}:{score_lose} {lose}" + (f" — {extra}" if extra else ""))
     return "\n".join(lines)
 
 
@@ -75,32 +56,38 @@ def format_upcoming(body: Any) -> str:
     if not rows:
         return "No upcoming matches returned."
     lines = ["Upcoming CS2 fixtures:"]
-    for m in rows[:5]:
-        t1 = _team_title(m.get("team1"))
-        t2 = _team_title(m.get("team2"))
-        when = (m.get("play_at") or "")[:16].replace("T", " ")
-        event = (m.get("event") or {}).get("title") if isinstance(m.get("event"), dict) else ""
-        bits = [b for b in (when, f"{t1} vs {t2}", event) if b]
+    for match in rows[:5]:
+        team1 = _team_title(match.get("team1"))
+        team2 = _team_title(match.get("team2"))
+        when = (match.get("play_at") or "")[:16].replace("T", " ")
+        event = (match.get("event") or {}).get("title") if isinstance(match.get("event"), dict) else ""
+        bits = [value for value in (when, f"{team1} vs {team2}", event) if value]
         lines.append("• " + " — ".join(bits))
     return "\n".join(lines)
 
 
+def _with_stale_notice(text: str, response: APIResponse) -> str:
+    if not response.stale:
+        return text
+    return text + "\n\nShowing cached data while GGScore recovers from a temporary API failure."
+
+
 async def results_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     try:
-        body = await _get_json("/api/v2/matches", {"page": 1, "limit": 5})
-        text = format_played(body)
-    except Exception as e:  # noqa: BLE001 — surface to chat
-        text = f"Could not fetch results: {e}"
+        response = await _get_json("/api/v2/matches", {"page": 1, "limit": 5})
+        text = _with_stale_notice(format_played(response.body), response)
+    except Exception as error:  # noqa: BLE001 — surface a safe message to chat
+        text = f"Could not fetch results: {error}"
     if update.message:
         await update.message.reply_text(text)
 
 
 async def schedule_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     try:
-        body = await _get_json("/api/v2/upcoming_matches", {"page": 1, "limit": 5})
-        text = format_upcoming(body)
-    except Exception as e:  # noqa: BLE001
-        text = f"Could not fetch schedule: {e}"
+        response = await _get_json("/api/v2/upcoming_matches", {"page": 1, "limit": 5})
+        text = _with_stale_notice(format_upcoming(response.body), response)
+    except Exception as error:  # noqa: BLE001 — surface a safe message to chat
+        text = f"Could not fetch schedule: {error}"
     if update.message:
         await update.message.reply_text(text)
 
